@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>😼OBS同步器</title>
+  <style>
+    :root {
+      --bg: #1b1d23;
+      --surface: #252831;
+      --surface-2: #2f3340;
+      --border: #3a3f4e;
+      --text: #eceff4;
+      --muted: #9aa3b2;
+      --green: #4ade80;
+      --green-bg: rgba(74, 222, 128, 0.14);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --yellow: #fbbf24;
+      --yellow-bg: rgba(251, 191, 36, 0.14);
+      --prep-bg: #cfe2f3;
+      --prep-accent: #60a5fa;
+      --prep-surface: rgba(96, 165, 250, 0.15);
+      --live-bg: #fce5cd;
+      --live-accent: #fb923c;
+      --live-surface: rgba(251, 146, 60, 0.16);
+      --radius: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .badge.ok {
+      color: var(--green);
+      background: var(--green-bg);
+      border-color: rgba(74, 222, 128, 0.35);
+    }
+
+    .badge.ok .dot {
+      background: var(--green);
+    }
+
+    .badge.err {
+      color: var(--red);
+      background: var(--red-bg);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+
+    .badge.err .dot {
+      background: var(--red);
+    }
+
+    .badge.warn {
+      color: var(--yellow);
+      background: var(--yellow-bg);
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+
+    .badge.warn .dot {
+      background: var(--yellow);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+
+    .status-card {
+      padding: 0;
+      overflow: hidden;
+      border-left: 4px solid var(--border);
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .status-card.scene-prep {
+      border-left-color: var(--prep-accent);
+      background: linear-gradient(135deg, var(--prep-surface), var(--surface) 65%);
+    }
+
+    .status-card.scene-live {
+      border-left-color: var(--live-accent);
+      background: linear-gradient(135deg, var(--live-surface), var(--surface) 65%);
+    }
+
+    .status-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+
+    .status-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .status-summary-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .status-chevron {
+      font-size: 11px;
+      color: var(--muted);
+      transition: transform 0.15s;
+      display: inline-block;
+      line-height: 1;
+    }
+
+    .status-card[open] .status-chevron {
+      transform: rotate(90deg);
+    }
+
+    .status-label {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .status-body {
+      padding: 2px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .scene-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .scene-prep .scene-pill {
+      background: var(--prep-bg);
+      color: #0f2942;
+    }
+
+    .scene-live .scene-pill {
+      background: var(--live-bg);
+      color: #4a2104;
+    }
+
+    .band-name {
+      font-size: 17px;
+      font-weight: 700;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .meta-row strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .alert {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: var(--yellow-bg);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: #fde68a;
+      white-space: pre-line;
+    }
+
+    .alert.show {
+      display: block;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      font-family: inherit;
+    }
+
+    button:hover:not(:disabled) {
+      background: #3a3f4f;
+      border-color: #555c72;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+
+    button.danger {
+      background: rgba(248, 113, 113, 0.18);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    button.btn-prep {
+      background: rgba(96, 165, 250, 0.16);
+      border-color: rgba(96, 165, 250, 0.45);
+      color: #bfdbfe;
+    }
+
+    button.btn-live {
+      background: rgba(251, 146, 60, 0.18);
+      border-color: rgba(251, 146, 60, 0.45);
+      color: #fed7aa;
+    }
+
+    /* Tabs */
+    .tabs-card {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .settings-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+      background: var(--surface);
+    }
+
+    .settings-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .settings-summary-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .settings-chevron {
+      font-size: 11px;
+      color: var(--muted);
+      transition: transform 0.15s;
+      display: inline-block;
+      line-height: 1;
+    }
+
+    .tabs-card[open] .settings-chevron {
+      transform: rotate(90deg);
+    }
+
+    .settings-title {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .settings-hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .tabs-card[open] .settings-summary {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-bar {
+      display: flex;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+    }
+
+    .tab-btn:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      color: var(--text);
+      background: var(--surface);
+      border-bottom-color: #60a5fa;
+    }
+
+    .tab-pane {
+      display: none;
+      padding: 12px;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    .section-divider {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-subtitle {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="url"] {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #60a5fa;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .log-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px;
+      height: 225px;
+      min-height: 80px;
+      width: 100%;
+      resize: vertical;
+      overflow-x: hidden;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .log-entry {
+      word-break: break-word;
+    }
+
+    .log-time {
+      color: var(--muted);
+      margin-right: 6px;
+    }
+
+    .log-ok { color: var(--green); }
+    .log-err { color: var(--red); }
+    .log-warn { color: var(--yellow); }
+    .log-info { color: var(--text); }
+
+    .tiny-btn {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div class="title">😼OBS同步器</div>
+      <div class="badges">
+        <span id="obsBadge" class="badge"><span class="dot"></span>OBS 未連線</span>
+        <span id="sheetBadge" class="badge"><span class="dot"></span>試算表待命</span>
+      </div>
+    </div>
+
+    <details id="statusCard" class="card status-card">
+      <summary class="status-summary">
+        <span class="status-summary-left">
+          <span class="status-chevron">▸</span>
+          <span class="status-label">試算表狀態</span>
+        </span>
+        <span id="sheetScenePill" class="scene-pill">未勾選</span>
+      </summary>
+      <div class="status-body">
+        <div id="bandDisplay" class="band-name">尚未偵測到勾選項目</div>
+        <div class="meta-row">
+          <span>時段：<strong id="timeDisplay">—</strong></span>
+          <span>OBS 目前場景：<strong id="obsSceneDisplay">—</strong></span>
+        </div>
+      </div>
+    </details>
+
+    <div id="obsWarning" class="alert"></div>
+
+    <details id="settingsBlock" class="card tabs-card" open>
+      <summary class="settings-summary">
+        <span class="settings-summary-left">
+          <span class="settings-chevron">▸</span>
+          <span class="settings-title">設定面板</span>
+        </span>
+        <span id="activeTabHint" class="settings-hint">⚙️ 連線設定</span>
+      </summary>
+      <div class="tab-bar" role="tablist">
+        <button id="tabBtnConnection" class="tab-btn active" role="tab" aria-selected="true" data-tab="connection">
+          ⚙️ 連線設定
+        </button>
+        <button id="tabBtnObs" class="tab-btn" role="tab" aria-selected="false" data-tab="obs">
+          🎛️OBS設定
+        </button>
+      </div>
+
+      <!-- Tab 1: 連線設定 -->
+      <div id="tabPaneConnection" class="tab-pane active" role="tabpanel">
+        <div class="field">
+          <label for="webAppUrl">Google Apps Script 網頁應用程式網址（Web App URL）</label>
+          <input id="webAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="obsUrl">OBS WebSocket 位址</label>
+            <input id="obsUrl" type="text" value="ws://127.0.0.1:4455" />
+          </div>
+          <div class="field">
+            <label for="pollInterval">同步間隔（秒）</label>
+            <input id="pollInterval" type="number" min="0.5" max="30" step="0.5" value="1" />
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="syncOnStart" type="checkbox" checked />
+          <span>開始連動時，立即依目前試算表勾選狀態更新文字並切換 OBS 場景</span>
+        </label>
+
+        <button id="saveReconnectBtn" class="primary">💾 儲存設定並重新連線</button>
+      </div>
+
+      <!-- Tab 2: OBS設定 -->
+      <div id="tabPaneObs" class="tab-pane" role="tabpanel">
+        <div class="field-row">
+          <div class="field">
+            <label for="prepSceneName">「準備中」對應 OBS 場景名稱</label>
+            <input id="prepSceneName" type="text" value="準備中" />
+          </div>
+          <div class="field">
+            <label for="liveSceneName">「正在演出」對應 OBS 場景名稱</label>
+            <input id="liveSceneName" type="text" value="正在演出" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="prepTextName">「準備中」文字物件名稱</label>
+            <input id="prepTextName" type="text" value="團名 (準備中)" />
+          </div>
+          <div class="field">
+            <label for="liveTextName">「正在演出」文字物件名稱</label>
+            <input id="liveTextName" type="text" value="團名 (正在演出)" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="prepSeparator">「準備中」連接字串（支援 \n、\t）</label>
+            <input id="prepSeparator" type="text" value="\n" />
+          </div>
+          <div class="field">
+            <label for="liveSeparator">「正在演出」連接字串（支援 \n、\t）</label>
+            <input id="liveSeparator" type="text" value=" ╲ " />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="clockTextName">時鐘文字物件名稱（格式：下午 11:15，留空停用）</label>
+          <input id="clockTextName" type="text" value="時鐘" />
+        </div>
+
+        <div class="section-divider">
+          <div class="section-subtitle">手動測試（會先更新文字物件再切換至目標場景）</div>
+          <div class="controls">
+            <button id="testPrepBtn" class="btn-prep">測試切到「準備中」</button>
+            <button id="testLiveBtn" class="btn-live">測試切到「正在演出」</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="card">
+      <div class="log-header">
+        <strong>執行紀錄</strong>
+        <button id="clearLogBtn" class="tiny-btn">清除</button>
+      </div>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'obs_sheet_controller_config_v2';
+      const LEGACY_STORAGE_KEY = 'obs_sheet_controller_config_v1';
+      // 更新文字後、切換場景前的短暫緩衝（毫秒），確保 OBS 已完成文字重新繪製
+      const TEXT_RENDER_DELAY_MS = 50;
+
+      // ============================================================
+      // DOM Elements
+      // ============================================================
+      const el = {
+        obsBadge: document.getElementById('obsBadge'),
+        sheetBadge: document.getElementById('sheetBadge'),
+        statusCard: document.getElementById('statusCard'),
+        sheetScenePill: document.getElementById('sheetScenePill'),
+        bandDisplay: document.getElementById('bandDisplay'),
+        timeDisplay: document.getElementById('timeDisplay'),
+        obsSceneDisplay: document.getElementById('obsSceneDisplay'),
+        obsWarning: document.getElementById('obsWarning'),
+        settingsBlock: document.getElementById('settingsBlock'),
+        activeTabHint: document.getElementById('activeTabHint'),
+        tabBtnConnection: document.getElementById('tabBtnConnection'),
+        tabBtnObs: document.getElementById('tabBtnObs'),
+        tabPaneConnection: document.getElementById('tabPaneConnection'),
+        tabPaneObs: document.getElementById('tabPaneObs'),
+        webAppUrl: document.getElementById('webAppUrl'),
+        obsUrl: document.getElementById('obsUrl'),
+        pollInterval: document.getElementById('pollInterval'),
+        syncOnStart: document.getElementById('syncOnStart'),
+        saveReconnectBtn: document.getElementById('saveReconnectBtn'),
+        prepSceneName: document.getElementById('prepSceneName'),
+        liveSceneName: document.getElementById('liveSceneName'),
+        prepTextName: document.getElementById('prepTextName'),
+        liveTextName: document.getElementById('liveTextName'),
+        prepSeparator: document.getElementById('prepSeparator'),
+        liveSeparator: document.getElementById('liveSeparator'),
+        clockTextName: document.getElementById('clockTextName'),
+        testPrepBtn: document.getElementById('testPrepBtn'),
+        testLiveBtn: document.getElementById('testLiveBtn'),
+        logBox: document.getElementById('logBox'),
+        clearLogBtn: document.getElementById('clearLogBtn')
+      };
+
+      // ============================================================
+      // State
+      // ============================================================
+      let isRunning = false;
+      let isPolling = false;
+      let ws = null;
+      let obsReady = false;
+      let sheetReady = false;
+      let hasAutoSwitchedToObsTab = false;
+      let hasCollapsedSettingsAfterFirstControl = false;
+      let obsScenes = [];
+      let obsInputs = [];
+      let obsReconnectTimer = null;
+      let pollTimer = null;
+      let clockTimer = null;
+      let clockInFlight = false;
+      let lastClockText = '';
+      let reqCounter = 0;
+      const pendingRequests = new Map();
+
+      let lastAppliedKey = null;
+      let lastSheetData = null;
+      let hasCompletedFirstPoll = false;
+      let consecutivePollErrors = 0;
+
+      function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      }
+
+      // 解析跳脫字元：\n 換行、\t 縮排、\r 回車、\\ 反斜線、\uXXXX Unicode
+      function unescapeSeparator(raw) {
+        return String(raw ?? '').replace(/\\(u[0-9a-fA-F]{4}|[ntr\\])/g, (_, seq) => {
+          if (seq === 'n') return '\n';
+          if (seq === 't') return '\t';
+          if (seq === 'r') return '\r';
+          if (seq === '\\') return '\\';
+          if (seq.startsWith('u')) return String.fromCharCode(parseInt(seq.slice(1), 16));
+          return '\\' + seq;
+        });
+      }
+
+      // 依場景使用對應連接字串組合「公司」與「樂團名稱」
+      function composeBandText(companyRaw, bandRaw, sheetScene) {
+        const company = String(companyRaw ?? '').trim();
+        const band = String(bandRaw ?? '').trim();
+        if (company && band) {
+          const cfg = getConfig();
+          const rawSep = sheetScene === '準備中' ? cfg.prepSeparator : cfg.liveSeparator;
+          return company + unescapeSeparator(rawSep) + band;
+        }
+        return band || company || '';
+      }
+
+      function formatLogText(text) {
+        return String(text ?? '').replace(/\r?\n/g, '↵').replace(/\t/g, '⇥');
+      }
+
+      // ============================================================
+      // Tabs
+      // ============================================================
+      function setActiveTab(tabName) {
+        const isConn = tabName === 'connection';
+        el.tabBtnConnection.classList.toggle('active', isConn);
+        el.tabBtnConnection.setAttribute('aria-selected', String(isConn));
+        el.tabPaneConnection.classList.toggle('active', isConn);
+
+        el.tabBtnObs.classList.toggle('active', !isConn);
+        el.tabBtnObs.setAttribute('aria-selected', String(!isConn));
+        el.tabPaneObs.classList.toggle('active', !isConn);
+
+        el.activeTabHint.textContent = isConn ? '⚙️ 連線設定' : '🎛️OBS設定';
+      }
+
+      function checkAutoSwitchToObsTab() {
+        if (obsReady && sheetReady && !hasAutoSwitchedToObsTab) {
+          hasAutoSwitchedToObsTab = true;
+          setActiveTab('obs');
+        }
+      }
+
+      // ============================================================
+      // Logging & Badges
+      // ============================================================
+      function log(msg, level = 'info') {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8);
+        const div = document.createElement('div');
+        div.className = `log-entry log-${level}`;
+        div.innerHTML = `<span class="log-time">[${ts}]</span>`;
+        div.appendChild(document.createTextNode(msg));
+        el.logBox.appendChild(div);
+        while (el.logBox.children.length > 120) {
+          el.logBox.removeChild(el.logBox.firstChild);
+        }
+        el.logBox.scrollTop = el.logBox.scrollHeight;
+      }
+
+      function setBadge(node, text, state) {
+        node.className = 'badge' + (state ? ` ${state}` : '');
+        node.innerHTML = `<span class="dot"></span>`;
+        node.appendChild(document.createTextNode(text));
+      }
+
+      // ============================================================
+      // Config Persistence
+      // ============================================================
+      function getConfig() {
+        return {
+          webAppUrl: el.webAppUrl.value.trim(),
+          pollInterval: Math.max(0.5, Number(el.pollInterval.value) || 1),
+          obsUrl: el.obsUrl.value.trim() || 'ws://127.0.0.1:4455',
+          prepSceneName: el.prepSceneName.value.trim() || '準備中',
+          liveSceneName: el.liveSceneName.value.trim() || '正在演出',
+          prepTextName: el.prepTextName.value.trim(),
+          liveTextName: el.liveTextName.value.trim(),
+          // 連接字串刻意不 trim，保留前後空白（例如「 ╲ 」）
+          prepSeparator: el.prepSeparator.value,
+          liveSeparator: el.liveSeparator.value,
+          clockTextName: el.clockTextName.value.trim(),
+          syncOnStart: el.syncOnStart.checked
+        };
+      }
+
+      function saveConfig() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig()));
+      }
+
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (!raw) return;
+          const cfg = JSON.parse(raw);
+          if (cfg.webAppUrl) el.webAppUrl.value = cfg.webAppUrl;
+          if (cfg.pollInterval) {
+            el.pollInterval.value = Number(cfg.pollInterval) === 1.5 ? 1 : cfg.pollInterval;
+          }
+          if (cfg.obsUrl) el.obsUrl.value = cfg.obsUrl;
+          if (cfg.prepSceneName) el.prepSceneName.value = cfg.prepSceneName;
+          if (cfg.liveSceneName) el.liveSceneName.value = cfg.liveSceneName;
+          if (cfg.prepTextName !== undefined) {
+            el.prepTextName.value = cfg.prepTextName === '文字(準備中)' ? '團名 (準備中)' : cfg.prepTextName;
+          }
+          if (cfg.liveTextName !== undefined) {
+            el.liveTextName.value = cfg.liveTextName === '文字(正在演出)' ? '團名 (正在演出)' : cfg.liveTextName;
+          }
+          if (cfg.prepSeparator !== undefined) {
+            el.prepSeparator.value = cfg.prepSeparator;
+          }
+          if (cfg.liveSeparator !== undefined) {
+            el.liveSeparator.value = cfg.liveSeparator;
+          }
+          if (cfg.clockTextName !== undefined) {
+            el.clockTextName.value = cfg.clockTextName;
+          }
+          if (typeof cfg.syncOnStart === 'boolean') el.syncOnStart.checked = cfg.syncOnStart;
+        } catch (err) {
+          console.warn('Failed to load config:', err);
+        }
+      }
+
+      // ============================================================
+      // OBS Clock Sync (Every 1 second, silent — no log entries)
+      // ============================================================
+      function formatClockTime(date = new Date()) {
+        const hours24 = date.getHours();
+        const period = hours24 >= 12 ? '下午' : '上午';
+        const hours12 = hours24 % 12 || 12;
+        const hh = String(hours12).padStart(2, '0');
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        return `${period} ${hh}:${mm}`;
+      }
+
+      function stopClockSync() {
+        if (clockTimer) {
+          clearTimeout(clockTimer);
+          clockTimer = null;
+        }
+        clockInFlight = false;
+        lastClockText = '';
+      }
+
+      async function updateObsClock(force = false) {
+        if (!obsReady || clockInFlight) return;
+        const clockName = getConfig().clockTextName;
+        if (!clockName) return;
+
+        const timeStr = formatClockTime();
+        if (!force && timeStr === lastClockText) return;
+
+        clockInFlight = true;
+        try {
+          await sendObsRequest('SetInputSettings', {
+            inputName: clockName,
+            inputSettings: { text: timeStr },
+            overlay: true
+          });
+          lastClockText = timeStr;
+        } catch (_) {
+          // 依需求靜默處理，不記錄時鐘相關事件於執行紀錄
+        } finally {
+          clockInFlight = false;
+        }
+      }
+
+      function startClockSync() {
+        stopClockSync();
+        const tick = () => {
+          if (!isRunning || !obsReady) return;
+          updateObsClock(false);
+          const delay = 1000 - (Date.now() % 1000) + 15;
+          clockTimer = setTimeout(tick, delay);
+        };
+        tick();
+      }
+
+      // ============================================================
+      // OBS WebSocket v5 Client (No Authentication)
+      // ============================================================
+      function disconnectObs() {
+        stopClockSync();
+        if (obsReconnectTimer) {
+          clearTimeout(obsReconnectTimer);
+          obsReconnectTimer = null;
+        }
+        obsReady = false;
+        if (ws) {
+          ws.onclose = null;
+          ws.onerror = null;
+          ws.onmessage = null;
+          try { ws.close(); } catch (_) {}
+          ws = null;
+        }
+        pendingRequests.forEach(({ reject }) => reject(new Error('OBS 連線已中斷')));
+        pendingRequests.clear();
+        setBadge(el.obsBadge, 'OBS 未連線', '');
+        el.obsWarning.classList.remove('show');
+      }
+
+      function scheduleObsReconnect() {
+        if (!isRunning || obsReconnectTimer) return;
+        obsReconnectTimer = setTimeout(() => {
+          obsReconnectTimer = null;
+          if (isRunning) connectObs();
+        }, 3000);
+      }
+
+      function sendObsRequest(requestType, requestData = {}) {
+        return new Promise((resolve, reject) => {
+          if (!ws || ws.readyState !== WebSocket.OPEN || !obsReady) {
+            return reject(new Error('OBS 尚未連線'));
+          }
+          const requestId = `req-${++reqCounter}`;
+          const timer = setTimeout(() => {
+            pendingRequests.delete(requestId);
+            reject(new Error(`OBS 指令逾時：${requestType}`));
+          }, 5000);
+
+          pendingRequests.set(requestId, {
+            resolve: (data) => { clearTimeout(timer); resolve(data); },
+            reject: (err) => { clearTimeout(timer); reject(err); }
+          });
+
+          ws.send(JSON.stringify({
+            op: 6,
+            d: { requestType, requestId, requestData }
+          }));
+        });
+      }
+
+      function checkExpectedObsItems() {
+        const cfg = getConfig();
+        if (!obsReady) {
+          el.obsWarning.classList.remove('show');
+          return;
+        }
+
+        const warnings = [];
+        const missingScenes = [cfg.prepSceneName, cfg.liveSceneName].filter(
+          name => name && !obsScenes.includes(name)
+        );
+        if (missingScenes.length > 0) {
+          warnings.push(`⚠️ OBS 中找不到以下場景：${missingScenes.join('、')}`);
+        }
+
+        const missingInputs = [cfg.prepTextName, cfg.liveTextName, cfg.clockTextName].filter(
+          name => name && !obsInputs.includes(name)
+        );
+        if (missingInputs.length > 0) {
+          warnings.push(`⚠️ OBS 中找不到以下文字物件：${missingInputs.join('、')}`);
+        }
+
+        if (warnings.length > 0) {
+          el.obsWarning.textContent = warnings.join('\n');
+          el.obsWarning.classList.add('show');
+        } else {
+          el.obsWarning.classList.remove('show');
+        }
+      }
+
+      async function refreshObsCatalog() {
+        try {
+          const [cur, sceneList, inputList] = await Promise.all([
+            sendObsRequest('GetCurrentProgramScene'),
+            sendObsRequest('GetSceneList'),
+            sendObsRequest('GetInputList')
+          ]);
+          const curName = cur.currentProgramSceneName || cur.sceneName || '—';
+          el.obsSceneDisplay.textContent = curName;
+          obsScenes = (sceneList.scenes || []).map(s => s.sceneName);
+          obsInputs = (inputList.inputs || []).map(i => i.inputName);
+          checkExpectedObsItems();
+        } catch (err) {
+          log(`讀取 OBS 清單失敗：${err.message}`, 'warn');
+        }
+      }
+
+      function connectObs() {
+        disconnectObs();
+        const cfg = getConfig();
+        setBadge(el.obsBadge, 'OBS 連線中...', 'warn');
+
+        try {
+          ws = new WebSocket(cfg.obsUrl);
+        } catch (err) {
+          setBadge(el.obsBadge, 'OBS 位址錯誤', 'err');
+          log(`OBS 連線失敗：${err.message}`, 'err');
+          scheduleObsReconnect();
+          return;
+        }
+
+        ws.onmessage = async (event) => {
+          let msg;
+          try {
+            msg = JSON.parse(event.data);
+          } catch (_) {
+            return;
+          }
+
+          // OpCode 0: Hello
+          if (msg.op === 0) {
+            if (msg.d && msg.d.authentication) {
+              setBadge(el.obsBadge, 'OBS 需關閉驗證', 'err');
+              log('OBS 仍開啟驗證，請關閉「啟用驗證」', 'err');
+              ws.close();
+              return;
+            }
+            ws.send(JSON.stringify({
+              op: 1,
+              d: {
+                rpcVersion: 1,
+                eventSubscriptions: (1 << 0) | (1 << 2) | (1 << 3) // General + Scenes + Inputs
+              }
+            }));
+            return;
+          }
+
+          // OpCode 2: Identified
+          if (msg.op === 2) {
+            obsReady = true;
+            setBadge(el.obsBadge, 'OBS 已連線', 'ok');
+            log(`OBS 已連線 (${cfg.obsUrl})`, 'ok');
+            await refreshObsCatalog();
+            startClockSync();
+            checkAutoSwitchToObsTab();
+            if (isRunning && !hasCompletedFirstPoll) {
+              pollSheetOnce(false);
+            }
+            return;
+          }
+
+          // OpCode 5: Event
+          if (msg.op === 5 && msg.d) {
+            const type = msg.d.eventType;
+            if (type === 'CurrentProgramSceneChanged') {
+              el.obsSceneDisplay.textContent = msg.d.eventData?.sceneName || '—';
+            } else if (type === 'SceneListChanged') {
+              obsScenes = (msg.d.eventData?.scenes || []).map(s => s.sceneName);
+              checkExpectedObsItems();
+            } else if (type === 'InputCreated' || type === 'InputRemoved' || type === 'InputNameChanged') {
+              refreshObsCatalog();
+            }
+            return;
+          }
+
+          // OpCode 7: RequestResponse
+          if (msg.op === 7 && msg.d) {
+            const pending = pendingRequests.get(msg.d.requestId);
+            if (!pending) return;
+            pendingRequests.delete(msg.d.requestId);
+            if (msg.d.requestStatus && msg.d.requestStatus.result) {
+              pending.resolve(msg.d.responseData || {});
+            } else {
+              const comment = msg.d.requestStatus?.comment || `錯誤代碼 ${msg.d.requestStatus?.code}`;
+              pending.reject(new Error(comment));
+            }
+          }
+        };
+
+        ws.onerror = () => {
+          // Handled in onclose
+        };
+
+        ws.onclose = (ev) => {
+          const wasReady = obsReady;
+          stopClockSync();
+          obsReady = false;
+          ws = null;
+          if (ev.code === 4009) {
+            setBadge(el.obsBadge, 'OBS 需關閉驗證', 'err');
+            log('OBS 驗證失敗 (4009)，請關閉「啟用驗證」', 'err');
+            return;
+          }
+          setBadge(el.obsBadge, 'OBS 已斷線', 'err');
+          if (wasReady) {
+            log('OBS 斷線，3 秒後重連...', 'warn');
+          } else {
+            log('OBS 未連線，3 秒後重試...', 'warn');
+          }
+          scheduleObsReconnect();
+        };
+      }
+
+      // 先更新目標場景的文字物件，再切換至目標場景
+      async function updateTextAndSwitchScene(targetSceneName, targetTextName, textContent, reasonLabel) {
+        if (!obsReady) {
+          log(`略過「${targetSceneName}」：OBS 未連線`, 'warn');
+          return false;
+        }
+
+        let textUpdated = false;
+        if (targetTextName && textContent !== undefined && textContent !== null) {
+          try {
+            await sendObsRequest('SetInputSettings', {
+              inputName: targetTextName,
+              inputSettings: { text: String(textContent) },
+              overlay: true
+            });
+            textUpdated = true;
+            // 短暫等待讓 OBS 完成新文字繪製，避免切過去瞬間閃現舊字
+            await sleep(TEXT_RENDER_DELAY_MS);
+          } catch (err) {
+            log(`⚠️ 團名更新失敗（${targetTextName}）：${err.message}`, 'warn');
+          }
+        }
+
+        try {
+          await sendObsRequest('SetCurrentProgramScene', { sceneName: targetSceneName });
+          el.obsSceneDisplay.textContent = targetSceneName;
+          const textInfo = textUpdated ? `，團名▶「${formatLogText(textContent)}」` : '';
+          const reasonInfo = reasonLabel ? `（${reasonLabel}）` : '';
+          log(`✅ 場景 ▶「${targetSceneName}」${textInfo}${reasonInfo}`, 'ok');
+          if (!hasCollapsedSettingsAfterFirstControl) {
+            hasCollapsedSettingsAfterFirstControl = true;
+            el.settingsBlock.open = false;
+          }
+          return true;
+        } catch (err) {
+          log(`❌ 場景「${targetSceneName}」切換失敗：${err.message}`, 'err');
+          return false;
+        }
+      }
+
+      // ============================================================
+      // Google Sheet Polling
+      // ============================================================
+      function updateStatusCard(data) {
+        el.statusCard.classList.remove('scene-prep', 'scene-live');
+        if (!data || data.status !== 'ready' || !data.scene) {
+          el.sheetScenePill.textContent = data?.status === 'updating' ? '更新中...' : '未勾選';
+          el.bandDisplay.textContent = '目前無勾選項目';
+          el.timeDisplay.textContent = '—';
+          return;
+        }
+
+        const composed = composeBandText(data.company, data.band, data.scene);
+        el.sheetScenePill.textContent = data.scene;
+        el.bandDisplay.textContent = composed || `第 ${data.row} 列`;
+        el.timeDisplay.textContent = data.time || '—';
+
+        if (data.scene === '準備中') {
+          el.statusCard.classList.add('scene-prep');
+        } else if (data.scene === '正在演出') {
+          el.statusCard.classList.add('scene-live');
+        }
+      }
+
+      function resolveObsTarget(sheetScene) {
+        const cfg = getConfig();
+        if (sheetScene === '準備中') {
+          return { sceneName: cfg.prepSceneName, textName: cfg.prepTextName };
+        }
+        if (sheetScene === '正在演出') {
+          return { sceneName: cfg.liveSceneName, textName: cfg.liveTextName };
+        }
+        return null;
+      }
+
+      async function pollSheetOnce(forceSwitch = false) {
+        if (isPolling) return;
+        const cfg = getConfig();
+        if (!cfg.webAppUrl) {
+          setBadge(el.sheetBadge, '未填試算表網址', 'warn');
+          return;
+        }
+
+        isPolling = true;
+        let url;
+        try {
+          url = new URL(cfg.webAppUrl);
+        } catch (_) {
+          isPolling = false;
+          setBadge(el.sheetBadge, '試算表網址無效', 'err');
+          log('試算表網址格式錯誤', 'err');
+          return;
+        }
+        url.searchParams.set('_t', String(Date.now()));
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+
+        try {
+          const res = await fetch(url.toString(), {
+            method: 'GET',
+            redirect: 'follow',
+            signal: controller.signal
+          });
+          clearTimeout(timeout);
+
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          if (!data.ok) {
+            throw new Error(data.error || 'Web App 回傳錯誤');
+          }
+
+          if (consecutivePollErrors > 0) {
+            log('試算表連線已恢復', 'ok');
+          }
+          consecutivePollErrors = 0;
+          sheetReady = true;
+          setBadge(el.sheetBadge, '試算表同步中', 'ok');
+          checkAutoSwitchToObsTab();
+
+          // 若 onEdit 仍在清空其他核取方塊，等下一輪再處理
+          if (data.status === 'updating') {
+            return;
+          }
+
+          lastSheetData = data;
+          updateStatusCard(data);
+
+          if (data.status === 'idle' || !data.scene) {
+            lastAppliedKey = null;
+            hasCompletedFirstPoll = true;
+            return;
+          }
+
+          const displayText = composeBandText(data.company, data.band, data.scene);
+          const stateKey = `row:${data.row}|scene:${data.scene}|text:${displayText}`;
+          const isFirstPoll = !hasCompletedFirstPoll;
+
+          if (isFirstPoll && !cfg.syncOnStart && !forceSwitch) {
+            hasCompletedFirstPoll = true;
+            lastAppliedKey = stateKey;
+            log(`初始：${data.scene}｜${formatLogText(displayText)}（待下次變更）`, 'info');
+            return;
+          }
+
+          if (!obsReady && !forceSwitch) {
+            return;
+          }
+
+          hasCompletedFirstPoll = true;
+
+          if (forceSwitch || stateKey !== lastAppliedKey) {
+            const target = resolveObsTarget(data.scene);
+            if (target && target.sceneName) {
+              const switched = await updateTextAndSwitchScene(
+                target.sceneName,
+                target.textName,
+                displayText,
+                ''
+              );
+              if (switched || forceSwitch) {
+                lastAppliedKey = stateKey;
+              }
+            }
+          }
+        } catch (err) {
+          clearTimeout(timeout);
+          sheetReady = false;
+          consecutivePollErrors++;
+          setBadge(el.sheetBadge, '試算表連線異常', 'err');
+          if (consecutivePollErrors === 1 || consecutivePollErrors % 10 === 0) {
+            log(`試算表讀取失敗：${err.name === 'AbortError' ? '逾時' : err.message}`, 'err');
+          }
+        } finally {
+          isPolling = false;
+        }
+      }
+
+      function scheduleNextPoll() {
+        if (!isRunning) return;
+        const cfg = getConfig();
+        pollTimer = setTimeout(async () => {
+          pollTimer = null;
+          if (!isRunning) return;
+          await pollSheetOnce(false);
+          scheduleNextPoll();
+        }, cfg.pollInterval * 1000);
+      }
+
+      // ============================================================
+      // Sync Lifecycle (Auto-start & Reconnect; Close page to stop)
+      // ============================================================
+      function resetSync() {
+        isRunning = false;
+        sheetReady = false;
+        hasAutoSwitchedToObsTab = false;
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        disconnectObs();
+      }
+
+      async function startSync() {
+        resetSync();
+        saveConfig();
+        const cfg = getConfig();
+        if (!cfg.webAppUrl) {
+          el.settingsBlock.open = true;
+          setActiveTab('connection');
+          log('請先填入試算表網址', 'warn');
+          return;
+        }
+
+        isRunning = true;
+        sheetReady = false;
+        hasAutoSwitchedToObsTab = false;
+        hasCollapsedSettingsAfterFirstControl = false;
+        hasCompletedFirstPoll = false;
+        lastAppliedKey = null;
+        consecutivePollErrors = 0;
+
+        log('開始同步...', 'info');
+        connectObs();
+        await pollSheetOnce(false);
+        scheduleNextPoll();
+      }
+
+      // ============================================================
+      // Event Listeners
+      // ============================================================
+      el.tabBtnConnection.addEventListener('click', () => setActiveTab('connection'));
+      el.tabBtnObs.addEventListener('click', () => setActiveTab('obs'));
+
+      el.testPrepBtn.addEventListener('click', () => {
+        saveConfig();
+        const cfg = getConfig();
+        const text = (lastSheetData && (lastSheetData.company || lastSheetData.band))
+          ? composeBandText(lastSheetData.company, lastSheetData.band, '準備中')
+          : composeBandText('測試公司', '測試樂團', '準備中');
+        updateTextAndSwitchScene(cfg.prepSceneName, cfg.prepTextName, text, '測試');
+      });
+
+      el.testLiveBtn.addEventListener('click', () => {
+        saveConfig();
+        const cfg = getConfig();
+        const text = (lastSheetData && (lastSheetData.company || lastSheetData.band))
+          ? composeBandText(lastSheetData.company, lastSheetData.band, '正在演出')
+          : composeBandText('測試公司', '測試樂團', '正在演出');
+        updateTextAndSwitchScene(cfg.liveSceneName, cfg.liveTextName, text, '測試');
+      });
+
+      // OBS設定欄位變更時自動儲存並即時檢查 OBS 場景／文字物件是否存在
+      [
+        el.prepSceneName,
+        el.liveSceneName,
+        el.prepTextName,
+        el.liveTextName,
+        el.prepSeparator,
+        el.liveSeparator,
+        el.clockTextName
+      ].forEach(input => {
+        input.addEventListener('input', () => {
+          saveConfig();
+          checkExpectedObsItems();
+          if (input === el.clockTextName) {
+            lastClockText = '';
+            updateObsClock(true);
+          } else if (input === el.prepSeparator || input === el.liveSeparator) {
+            if (lastSheetData) updateStatusCard(lastSheetData);
+          }
+        });
+      });
+
+      el.saveReconnectBtn.addEventListener('click', () => {
+        saveConfig();
+        log('已儲存，重連中...', 'info');
+        startSync();
+      });
+
+      el.clearLogBtn.addEventListener('click', () => {
+        el.logBox.innerHTML = '';
+      });
+
+      const STATUS_OPEN_KEY = 'obs_sheet_controller_status_open_v2';
+      const savedStatusOpen = localStorage.getItem(STATUS_OPEN_KEY);
+      if (savedStatusOpen !== null) {
+        el.statusCard.open = savedStatusOpen === 'true';
+      }
+      el.statusCard.addEventListener('toggle', () => {
+        localStorage.setItem(STATUS_OPEN_KEY, String(el.statusCard.open));
+      });
+
+      window.addEventListener('beforeunload', () => {
+        resetSync();
+      });
+
+      loadConfig();
+      setActiveTab('connection');
+      if (getConfig().webAppUrl) {
+        startSync();
+      } else {
+        log('請填入連線設定並儲存連線', 'info');
+      }
+    })();
+  </script>
+</body>
+</html>
